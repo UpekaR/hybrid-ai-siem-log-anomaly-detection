@@ -161,3 +161,167 @@ All blocks (Cell 10, no labels): 11,378 of 575,061 blocks are flagged (= 8,458 +
   Isolation Forest may add detections (H1). With 0 false alarms on the main test part, any false alarm added by
   a hybrid lowers precision below 1.0000; this makes H2 a demanding test. No verdict on H1 or H2 is made here.
 - The test labels were used only in Cells 12-14, after the rule set was frozen.
+
+## Chat 3 - Isolation Forest detector (notebooks/03_isolation_forest.ipynb, run 2026-11-30)
+
+Run in Google Colab, finished 2026-11-30 08:01 UTC (time printed by Cell 14). Environment (Cell 1): Python 3.13.18,
+pandas 2.2.3, numpy 2.4.6, scikit-learn 1.6.1, matplotlib 3.10.0 - the same as in Chats 1 and 2.
+
+### D17. Features per block
+- **Decision:** The features of a block are the counts of the 29 event types `E1` ... `E29`, read from
+  `preprocessed/Event_occurrence_matrix.csv`. Only `BlockId` and `E1`-`E29` are read; `Label` and `Type` are not read (D3).
+- **Reason:** The method asks for the count of each event type per block. The matrix already has one row per block for
+  the same 575,061 blocks (D2), so no counting from the raw log is needed.
+- **Check:** Cell 5 stops if a label-related or other non-feature column (`Label`, `Type`, `y`, `BlockId`, time, split)
+  is in the feature list, or if a count is not a whole number >= 0.
+- **Where:** Cells 4-5.
+
+### D18. Training without labels, on the whole training part
+- **Decision:** Isolation Forest is trained on all blocks of the training part of a split (normal and anomalous),
+  without labels. One model per split and seed.
+- **Reason:** The method says "train on the training part". Isolation Forest is an unsupervised method; it does not
+  need labels and does not need a clean (normal-only) training set.
+- **Where:** Cell 11.
+
+### D19. How the settings were chosen (training part of the main split only)
+- **Decision:** The training part of the main split was ordered in time (first time, then first line, as in D4/D5) and
+  divided again: **fit part** = first 80 % (322,033 blocks, 10,868 anomalous), **validation part** = last 20 %
+  (80,509 blocks, 2,247 anomalous; block start times 2008-11-11 03:35:56 to 2008-11-11 06:00:46). Each candidate was
+  trained on the fit part without labels and scored on the validation part; the **training labels** of the validation
+  part were used to compute F1. Candidates: transform {`raw`, `log1p`} x contamination {0.01, 0.02, 0.03, 0.05, 0.10,
+  0.0326}, each with seeds 0-4. 0.0326 is the anomaly share of the main training part (13,115 / 402,542).
+- **Selection rule (written in the code before the run):** highest mean F1-score over the 5 seeds; if equal, the
+  smaller contamination, then `raw` before `log1p`.
+- **Reason:** The method requires settings to be chosen on the training part only. A time-ordered validation part
+  imitates the main split (train on the past, test on the later period). Test labels were not used (D8-type rule).
+- **Same settings for both splits:** chosen once on the main split and used unchanged on the check split, as for the
+  rules (D9). **Note (check split):** the validation part lies inside the main training period; about 70 % of the
+  check-split test blocks lie in that period (D9), so some check-split test blocks were among the blocks used to choose
+  the settings. Check-split results for Isolation Forest may therefore be slightly optimistic. The verdict on the
+  hypotheses uses the main split, where this overlap does not exist.
+- **Where:** Cells 7-10. Figure: `results/figures/if_validation_f1.png`.
+
+### D20. Chosen settings and reasons
+| Setting | Value | Reason |
+|---|---|---|
+| Feature transform | `raw` (counts as they are) | Highest mean validation F1. Best `raw` setting 0.6012 vs best `log1p` setting 0.5717 (Cell 9). |
+| `contamination` | 0.0326 | Highest mean validation F1 (0.6012, sd 0.0834). Equals the anomaly share of the main training part. **Near tie:** contamination 0.03 gave 0.6009 (sd 0.0832); the difference (0.0003) is far smaller than the seed-to-seed sd, so the two values are equally supported. The selection rule was applied as written; the choice was not revised after seeing test results. |
+| `n_estimators` | 100 | scikit-learn default. Not tuned, to keep the grid small; the effect of the seed is measured instead (5 seeds). |
+| `max_samples` | `"auto"` (= 256 blocks per tree) | scikit-learn default; the sub-sample size recommended by the authors of Isolation Forest [CITATION NEEDED: Liu, Ting and Zhou (2008), Isolation Forest]. |
+| `max_features` | 1.0 (all 29 event columns) | scikit-learn default. |
+| `bootstrap` | False | scikit-learn default (each tree draws its sub-sample without replacement). |
+| `random_state` | 0, 1, 2, 3, 4 | Required by the method (5 seeds). |
+| `n_jobs` | -1 | Uses all processor cores; only affects speed, not the result. |
+
+### D21. Threshold (from contamination)
+- **Decision:** A block is flagged if its anomaly score is above the threshold of the trained model. scikit-learn sets
+  this threshold on the **training part**: it is the score above which the share `contamination` of the training
+  blocks lies (`-model.offset_`). The threshold is fixed before the test part is scored.
+- **Note:** Part A fits each (transform, seed) once and tries all contamination values on the same trees, because
+  contamination changes only the threshold. Cell 8 checks that this gives exactly the same alerts as scikit-learn's
+  `predict()` (printed `True`).
+- **Where:** Cells 8, 11.
+
+### D22. Direction of the exported anomaly score
+- **Decision:** `anomaly_score = -score_samples(X)`. **Higher = more unusual block.** The value lies between 0 and 1
+  and equals the anomaly score s(x, n) of the original Isolation Forest paper [CITATION NEEDED: Liu, Ting and Zhou (2008),
+  Isolation Forest]. scikit-learn's own `score_samples` is lower for more unusual blocks, so its sign is flipped.
+- **Checks:** Cell 11 stops unless every flagged test block has a higher score than every unflagged one; Cell 14 repeats
+  the check after rounding (>=) and checks that all scores lie in [0, 1].
+- **Where:** Cells 6, 11, 14.
+
+### D23. Mean and standard deviation over seeds
+- **Decision:** For each split, the mean and the **sample** standard deviation (ddof = 1, pandas default) over seeds
+  0-4 are reported for precision, recall, F1-score, false-positive rate and false alarms per 10,000 normal blocks.
+  Metrics are computed with the same `evaluate()` function as in `notebooks/02_rules.ipynb` (D15); undefined values are NA.
+- **Reason:** The sample standard deviation is the usual choice for a small number of repeated runs.
+- **Where:** Cells 12-13, 15.
+
+### D24. Output files results/if_predictions_seed0.csv ... seed4.csv
+- **Decision:** One file per seed, one row per test block and split (2 x 172,519 = 345,038 rows), in the same row order
+  as `results/rules_predictions.csv`. Columns: `BlockId`, `split` (`main` / `check`), `true_label` (1 = Anomaly,
+  0 = Normal), `anomaly_score` (rounded to 6 decimals, higher = more unusual), `prediction` (1 = flagged by Isolation
+  Forest, 0 = not flagged).
+- **Where:** Cell 14. Made by `notebooks/03_isolation_forest.ipynb`, run 2026-11-30, finished 08:01 UTC: each file
+  345,038 rows, 14.8 MB (under the 20 MB limit).
+- **Also made:** `results/figures/if_validation_f1.png` (Cell 10, same run).
+
+### D25. Left for Chat 4 (author decision, following the work guide)
+- The number of anomalous test blocks caught by Isolation Forest but missed by the rules, per seed, is computed in
+  Chat 4 together with the hybrid strategies. It can be computed from `results/rules_predictions.csv` and the
+  `if_predictions_seed*.csv` files.
+- [TODO: comparison with a published Isolation Forest result on HDFS (source and link) - method "Checks"; planned for a
+  later chat.]
+- No verdict on H1 or H2 is made in Chat 3.
+
+## Results of the Isolation Forest detector
+
+Source: output of `notebooks/03_isolation_forest.ipynb` (Cells 9, 12-15), run in Google Colab, finished
+2026-11-30 08:01 UTC.
+
+### R3.1. Choosing the settings - validation part of the main training period (Cell 9)
+
+Mean over seeds 0-4; sorted by mean F1. Not test performance.
+
+| Transform | Contamination | F1 mean | F1 sd | Precision mean | Recall mean | FPR mean | Alerts mean |
+|---|---|---|---|---|---|---|---|
+| raw | 0.0326 | 0.6012 | 0.0834 | 0.5432 | 0.6760 | 0.016049 | 2775.0 |
+| raw | 0.03 | 0.6009 | 0.0832 | 0.5430 | 0.6754 | 0.016049 | 2773.6 |
+| log1p | 0.03 | 0.5717 | 0.1606 | 0.4648 | 0.7883 | 0.032338 | 4302.2 |
+| log1p | 0.02 | 0.5673 | 0.0922 | 0.5223 | 0.6244 | 0.016049 | 2659.0 |
+| log1p | 0.0326 | 0.5322 | 0.1143 | 0.4130 | 0.8251 | 0.040482 | 5022.2 |
+| raw | 0.02 | 0.5091 | 0.0795 | 0.5324 | 0.5012 | 0.013156 | 2155.8 |
+| log1p | 0.01 | 0.3365 | 0.0890 | 0.9734 | 0.2067 | 0.000187 | 479.0 |
+| raw | 0.01 | 0.3364 | 0.0910 | 0.9734 | 0.2068 | 0.000189 | 479.4 |
+| log1p | 0.05 | 0.2571 | 0.2030 | 0.1634 | 0.9389 | 0.286696 | 24547.2 |
+| raw | 0.05 | 0.2530 | 0.2068 | 0.1612 | 0.9024 | 0.286696 | 24465.2 |
+| log1p | 0.1 | 0.1090 | 0.0001 | 0.0578 | 0.9420 | 0.440699 | 36606.6 |
+| raw | 0.1 | 0.1087 | 0.0001 | 0.0577 | 0.9400 | 0.440699 | 36602.2 |
+
+### R3.2. Test part, per seed (Cells 12 and 14)
+
+Positive class = `Anomaly`. Settings: `raw`, contamination 0.0326 (D20).
+
+| Split | Seed | TP | FP | TN | FN | Precision | Recall | F1 | FPR | False alarms per 10,000 normal | Flagged blocks |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| main | 0 | 2,143 | 2,677 | 166,119 | 1,580 | 0.4446 | 0.5756 | 0.5017 | 0.015859 | 158.59 | 4,820 |
+| main | 1 | 2,143 | 2,677 | 166,119 | 1,580 | 0.4446 | 0.5756 | 0.5017 | 0.015859 | 158.59 | 4,820 |
+| main | 2 | 2,143 | 510 | 168,286 | 1,580 | 0.8078 | 0.5756 | 0.6722 | 0.003021 | 30.21 | 2,653 |
+| main | 3 | 2,142 | 510 | 168,286 | 1,581 | 0.8077 | 0.5753 | 0.6720 | 0.003021 | 30.21 | 2,652 |
+| main | 4 | 2,143 | 2,677 | 166,119 | 1,580 | 0.4446 | 0.5756 | 0.5017 | 0.015859 | 158.59 | 4,820 |
+| check | 0 | 3,101 | 1,381 | 166,087 | 1,950 | 0.6919 | 0.6139 | 0.6506 | 0.008246 | 82.46 | 4,482 |
+| check | 1 | 3,020 | 2,561 | 164,907 | 2,031 | 0.5411 | 0.5979 | 0.5681 | 0.015292 | 152.92 | 5,581 |
+| check | 2 | 3,414 | 969 | 166,499 | 1,637 | 0.7789 | 0.6759 | 0.7238 | 0.005786 | 57.86 | 4,383 |
+| check | 3 | 3,196 | 2,433 | 165,035 | 1,855 | 0.5678 | 0.6327 | 0.5985 | 0.014528 | 145.28 | 5,629 |
+| check | 4 | 3,045 | 2,618 | 164,850 | 2,006 | 0.5377 | 0.6029 | 0.5684 | 0.015633 | 156.33 | 5,663 |
+
+### R3.3. Test part, mean +/- standard deviation over seeds 0-4 (Cells 13 and 15)
+
+| Split | Precision | Recall | F1 | FPR | False alarms per 10,000 normal |
+|---|---|---|---|---|---|
+| main | 0.5899 +/- 0.1989 | 0.5756 +/- 0.0001 | 0.5699 +/- 0.0933 | 0.010724 +/- 0.007032 | 107.24 +/- 70.32 |
+| check | 0.6235 +/- 0.1073 | 0.6247 +/- 0.0316 | 0.6219 +/- 0.0661 | 0.011897 +/- 0.004557 | 118.97 +/- 45.57 |
+
+### R3.4. Observations (for Chapters 3 and 4)
+
+- **Strong effect of the seed on false alarms, main split.** Seeds 0, 1 and 4 give identical results (2,677 false
+  alarms); seeds 2 and 3 give 510 false alarms. The difference is 2,167 normal test blocks (computed from Cell 12).
+  Recall is almost the same in all seeds (0.5753-0.5756). The seed therefore mainly decides whether a set of about
+  2,167 normal test blocks lies above or below the threshold. This explains the large sd of precision (0.1989) and
+  F1 (0.0933) on the main split. On the check split no two seeds are identical (F1 from 0.5681 to 0.7238).
+- **Interpretation (not yet verified): many blocks share the same score.** Blocks with identical event counts get
+  identical scores (example: the first two rows of every output file both have 0.316746, Cell 14). If a large group of
+  identical normal blocks lies close to the threshold, a small change of the trees (another seed) moves the whole group
+  across it. The validation table points the same way: three different settings have exactly the same mean FPR
+  (0.016049), and the two settings with contamination 0.05 have the same mean FPR (0.286696), as do the two with 0.10
+  (0.440699). With contamination 0.05 and 0.10, 28.7 % and 44.1 % of normal validation blocks are flagged, far more
+  than the contamination value, which fits whole groups of identical blocks crossing the threshold together.
+  [TODO: in the error analysis (Chat 4), check whether the 2,167 extra false alarms of seeds 0, 1, 4 share one event
+  count pattern.] To be discussed as a limitation of Isolation Forest on count features with many repeated patterns.
+- **Near tie in the selection** (D20): contamination 0.0326 and 0.03 are equally supported on the validation part.
+  The settings were not changed after the test results were seen; changing them now would tune on test data.
+- **Check split vs main split:** mean F1 is higher on the check split (0.6219 vs 0.5699) and the sd is smaller
+  (0.0661 vs 0.0933). The check-split result may be slightly optimistic (D19).
+- **Context only, no verdict:** on the main test part the rules have F1 0.8382 (R2.1) and Isolation Forest a mean F1 of
+  0.5699. Which anomalies Isolation Forest adds beyond the rules, and the verdict on H1 and H2, are Chat 4 (D25).
+- The test labels were used only in Cells 12-15, after the settings were fixed in Cell 9.
