@@ -49,10 +49,31 @@ Part B.
 | R6_redundant_request | `redundant\|already existing` | - | E1, E27 | Duplicate-operation wording. E27: 3 normal, 713 anomalous; E1: 0 normal, 2 anomalous. |
 | R7_not_in_any_file | `does not belong to any file` | - | E24, E28 | Wording that a block has no owner file. E28: 12 normal, 1,241 anomalous; E24: 0 normal, 4 anomalous. The shorter keyword `not` was not used because it is too general. |
 | R8_empty_packet | `empty packet` | - | E13 | No warning word, but E13 occurs in 0 normal and 305 anomalous training blocks. |
-| R9_unusual_block_operation | `reopen block\|changing block file offset` | - | E15, E19 | No warning word, but both occur in 0 normal training blocks (E15: 19 anomalous, E19: 2 anomalous). **Overfitting risk:** the rule rests on only 21 anomalous training blocks (E19 on 2). Zero false alarms in the training period does not guarantee zero false alarms in the test period. Kept because it costs nothing on the training data; its test false alarms are reported separately (Part B, rule firing table). |
+| R9_unusual_block_operation | `reopen block\|changing block file offset` | - | E15, E19 | No warning word, but both occur in 0 normal training blocks (E15: 19 anomalous, E19: 2 anomalous). **Overfitting risk:** the rule rests on only 21 anomalous training blocks (E19 on 2) by per-template sum at the time of the freeze; the exact block count after the run is 20 (Cell 11). Zero false alarms in the training period does not guarantee zero false alarms in the test period. Kept because it costs nothing on the training data; its test false alarms are reported separately (Part B, rule firing table). |
 
 Templates matched by at least one rule: E1, E7, E8, E10, E12, E13, E14, E15, E17, E19, E20, E24, E27, E28, E29
 (15 of 29). This includes all 12 templates that occur in no normal training block.
+
+### Exact block counts per rule in the training period (main split)
+
+From Cell 11 of `notebooks/02_rules.ipynb` (run 2026-11-30, finished 06:19 UTC). These replace the per-template
+sums above, which can count a block twice when it contains more than one template of a rule.
+
+| Rule | Normal training blocks | Anomalous training blocks |
+|---|---|---|
+| R1_exception | 0 | 2,464 |
+| R2_failed | 0 | 8 |
+| R3_timeout | 0 | 39 |
+| R4_interrupted | 0 | 24 |
+| R5_error | 219 | 3,721 |
+| R6_redundant_request | 3 | 715 |
+| R7_not_in_any_file | 12 | 1,245 |
+| R8_empty_packet | 0 | 305 |
+| R9_unusual_block_operation | 0 | 20 |
+| Whole rule set | 234 | 8,458 of 13,115 |
+
+Test results and rule firing on the test parts: `notes/decisions.md`, section "Results of the rule-based detector".
+This section was added after the run; the rule definitions and the fingerprint are unchanged.
 
 ## Candidates that were considered and not used
 
