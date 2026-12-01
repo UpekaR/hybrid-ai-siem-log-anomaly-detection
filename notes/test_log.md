@@ -32,4 +32,4 @@ Files tested: `index.html`, `app.js`, `style.css` with `results/metrics.csv` and
 | B3 | Numbers on the page match `results/metrics.csv` | Author | Pass |
 | B4 | Calculator: cheapest detector changes with the costs; loading a local copy of metrics.csv gives the same result | Author | Pass |
 | B5 | Scope note visible | Author | Pass |
-| B6 | Light / dark mode on the live site | Author | [TODO: check after uploading the updated files] |
+| B6 | Light / dark mode on the live site | Author | Pass |
