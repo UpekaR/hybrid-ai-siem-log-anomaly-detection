@@ -754,3 +754,60 @@ comparison, but a stronger Isolation Forest could change the H2 result for OR (f
 - [TODO: compare the share of the pattern `E2x1 E5x3 E9x3 E11x3 E22x1 E26x3` among normal blocks of the training and test periods (D33).]
 - Add to `thesis/literature.md`: loglizer repository and He et al. (2016); Nyyssölä and Mäntylä (arXiv 2312.01934); Guo, Yuan and Wu
   (arXiv 2103.04475); Liu, Ting and Zhou (2008) [already CITATION NEEDED in D20, D22].
+
+## Chat 5 - Alert viewer and cost calculator (index.html, app.js, style.css, 2026-12-01)
+ 
+Published on GitHub Pages: https://upekar.github.io/hybrid-ai-siem-log-anomaly-detection/ (branch `main`, root folder).
+Plain HTML, CSS and JavaScript; no framework, no build step, no server, no external fonts or libraries.
+The page runs no detection. It reads only `results/metrics.csv`, `results/alerts.json` and, in the calculator, a file
+the user chooses on their own computer. It never sends data anywhere.
+ 
+### D35. Scope note on the page
+- **Decision:** The page shows a shortened version of the "Scope" paragraph of Section 8 of the work guide, in its own
+  wording, written directly into `index.html`. The sentence "These logs record system failures, not hacker attacks. The
+  results do not claim to detect specific attacks." is in bold. The "Practical value" paragraph of Section 8 is not repeated;
+  the calculator section has its own one-line explanation.
+- **Reason:** `meta.scope_note` in `results/alerts.json` agrees with Section 8 in meaning but omits two points (results are
+  measured on data the detectors did not see during training; every number can be reproduced). Written in the HTML, the
+  note is visible even if the data files fail to load.
+### D36. How the page loads the data
+- **Decision:** `app.js` downloads `results/metrics.csv` and `results/alerts.json` with `fetch()` from the same site. CSV values
+  are kept as the original text and shown unchanged ("value ± sd" where the `_sd` column is not NA), so the page matches the
+  file character for character. The page stops with an error message if any of the 27 columns of D30 is missing.
+- **Note:** Opened directly from the disk (`file://`), browsers block `fetch()`; the page then explains how to open it
+  (GitHub Pages or `python -m http.server`).
+### D37. Two confusion matrices per detector
+- **Decision:** The page shows (1) the matrix from `results/metrics.csv` (mean ± sd over seeds 0-4; single result for the
+  rules) and (2) the seed-0 matrix from `alert_list_confusion` in `results/alerts.json`, each with its own caption and source line.
+- **Reason:** The alert list uses seed 0 only (D34). Showing both lets the reader connect the list to its own matrix while the
+  metrics table stays the 5-seed mean. A yellow note above the alert list states this.
+### D38. Alert list
+- **Decision:** Seed-0 alerts of the selected detector and split, in file order, 100 rows per page, with a filter (all / TP / FP)
+  and a block-ID search. Reason column: rule names (`flagged_by = rules`), Isolation Forest score and the seed-0 threshold
+  (`isolation_forest`), or both; for the score-based hybrid the combined score is shown as scaled score (+ bonus 0.80 if a rule
+  matched) ≥ 0.84. Clicking a row shows the block's events with their templates and up to 3 example log lines.
+### D39. Cost calculator
+- **Decision:** For every detector and both splits: total cost = FN × cost of a miss + FP × cost of a false alarm, using the `FN`
+  and `FP` columns of the metrics file (5-seed means for the IF-based detectors, single values for the rules). The lowest total per
+  split is highlighted; equal totals are all highlighted (floating-point tolerance 1e-9 relative). Costs must be numbers ≥ 0.
+- **User file:** read with `FileReader` in the browser, never uploaded. It needs at least the columns `detector`, `split`, `FN`,
+  `FP`; otherwise an error is shown and the previous data stay in use. Windows line endings and a byte-order mark (Excel) are accepted.
+- **Break-even cost ratios (computed in Chat 5 from `results/metrics.csv`, exact arithmetic; to be confirmed with the calculator
+  before use in the thesis):** with k = cost of a miss / cost of a false alarm, the cheapest detector is
+  - main split: rules for k < 0.0502 (a false alarm costs more than 19.91 misses); score-based hybrid for 0.0502 < k < 2.8157;
+    hybrid OR for k > 2.8157. Isolation Forest alone and AND are never cheapest on the main split.
+  - check split: AND for k < 0.0061 (a false alarm costs more than 163.17 misses); rules for 0.0061 < k < 0.2186; score-based
+    hybrid for 0.2186 < k < 1.5801; hybrid OR for k > 1.5801.
+  - Example from the live page: miss = 1, false alarm = 19 → score-based cheapest on main (1,018.8 vs rules 1,037);
+    false alarm = 20 → rules cheapest (1,037 vs 1,038.8).
+  - For Chapter 4 / Statement 3: the recommended strategy depends on the cost ratio, and the ranges differ between the splits
+    (for 0.0502 < k < 0.2186 the main split favours score-based, the check split the rules). These use 5-seed means; single seeds
+    differ strongly (R4.1).
+### D40. Light and dark mode (added at the author's request)
+- **Decision:** The page follows the computer's colour setting (CSS `prefers-color-scheme`); a button in the header switches
+  between light and dark. The choice is stored in the user's own browser (`localStorage`, key `alert-viewer-theme`, value `light`
+  or `dark`). It changes only colours, not data or calculations. If storage is blocked, the page still works.
+### Files made or changed in Chat 5
+- `index.html`, `app.js`, `style.css` (new, repository root)
+- `notes/decisions.md` (this section added); `notes/test_log.md` (Chat 5 tests)
+ 
